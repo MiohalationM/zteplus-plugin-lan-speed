@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>内网测速与链路监控</title>
+  <link rel="stylesheet" href="/api/v1/rpkg-sdk/theme.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="/api/v1/rpkg-sdk/bridge.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="stack">
+    <section class="card speed-card">
+      <div class="card-head head-wrap">
+        <div class="title-block">
+          <h1>内网测速与链路监控</h1>
+          <p class="muted">纯内存测速引擎 · 零闪存写入 · 实时评估 Wi-Fi 吞吐与链路波动</p>
+        </div>
+        <span id="test-status" class="badge muted">就绪</span>
+      </div>
+
+      <div class="controls-bar">
+        <div class="location-group">
+          <label class="location-label" for="location-input">测速位置标签</label>
+          <input id="location-input" type="text" maxlength="32" value="客厅 5G" placeholder="例如：主卧 / 书房 / 有线直连">
+          <div class="pill-row" id="location-pills" role="group" aria-label="快捷位置">
+            <button type="button" class="pill active" data-loc="客厅 5G">客厅 5G</button>
+            <button type="button" class="pill" data-loc="主卧">主卧</button>
+            <button type="button" class="pill" data-loc="次卧">次卧</button>
+            <button type="button" class="pill" data-loc="书房">书房</button>
+            <button type="button" class="pill" data-loc="有线直连">有线直连</button>
+          </div>
+        </div>
+        <div class="cta-group">
+          <button id="speed-btn" class="btn primary cta-btn" type="button">开始测速</button>
+        </div>
+      </div>
+
+      <div class="hero-grid">
+        <div class="gauge-panel">
+          <svg id="speed-gauge" class="gauge-svg" viewBox="0 0 220 220" role="img" aria-label="实时测速仪表盘">
+            <circle class="gauge-track" cx="110" cy="110" r="88"></circle>
+            <circle id="gauge-arc" class="gauge-arc" cx="110" cy="110" r="88"></circle>
+            <text id="gauge-value" class="gauge-value" x="110" y="106" text-anchor="middle">0.0</text>
+            <text id="gauge-unit" class="gauge-unit" x="110" y="132" text-anchor="middle">Mbps</text>
+            <text id="gauge-phase" class="gauge-phase" x="110" y="158" text-anchor="middle">准备就绪</text>
+          </svg>
+        </div>
+
+        <div class="chart-panel">
+          <div class="stepper" role="list" aria-label="测速阶段">
+            <div class="step" id="step-ping" role="listitem">
+              <span class="step-dot">1</span>
+              <span class="step-label">延迟与抖动</span>
+            </div>
+            <div class="step-line"></div>
+            <div class="step" id="step-down" role="listitem">
+              <span class="step-dot">2</span>
+              <span class="step-label">下载吞吐</span>
+            </div>
+            <div class="step-line"></div>
+            <div class="step" id="step-up" role="listitem">
+              <span class="step-dot">3</span>
+              <span class="step-label">上传吞吐</span>
+            </div>
+          </div>
+
+          <div class="progress-track" aria-hidden="true">
+            <div id="phase-progress" class="progress-fill"></div>
+          </div>
+
+          <div class="curve-card inset">
+            <div class="row between curve-head">
+              <span id="curve-title" class="muted">实时速率曲线</span>
+              <span id="curve-peak" class="curve-peak">峰值 - Mbps</span>
+            </div>
+            <svg id="speed-curve" class="curve-svg" viewBox="0 0 360 110" preserveAspectRatio="none" role="img" aria-label="实时测速折线图">
+              <line class="grid-line" x1="0" y1="28" x2="360" y2="28"></line>
+              <line class="grid-line" x1="0" y1="64" x2="360" y2="64"></line>
+              <line class="grid-line" x1="0" y1="100" x2="360" y2="100"></line>
+              <path id="curve-area" class="curve-area" d=""></path>
+              <polyline id="curve-line" class="curve-line" points=""></polyline>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics speed-metrics">
+        <div class="metric metric-down">
+          <small>下行速率 (Mbps)</small>
+          <strong id="m-down">-</strong>
+        </div>
+        <div class="metric metric-up">
+          <small>上行速率 (Mbps)</small>
+          <strong id="m-up">-</strong>
+        </div>
+        <div class="metric metric-ping">
+          <small>往返延迟 (ms)</small>
+          <strong id="m-ping">-</strong>
+        </div>
+        <div class="metric metric-jitter">
+          <small>网络抖动 (ms)</small>
+          <strong id="m-jitter">-</strong>
+        </div>
+      </div>
+
+      <p id="speed-hint" class="hint speed-hint" hidden></p>
+    </section>
+
+    <section class="card results-card">
+      <div class="card-head head-wrap">
+        <div class="row wrap">
+          <h2>位置对比记录</h2>
+          <span id="results-count" class="badge muted">0 / 20</span>
+        </div>
+        <button id="clear-results-btn" class="btn ghost small-btn" type="button" disabled>清空记录</button>
+      </div>
+      <div id="results-body">
+        <div class="empty">暂无测速记录。选择房间标签后点击「开始测速」，结果仅保存在内存中用于对比。</div>
+      </div>
+    </section>
+
+    <section class="card monitor-card">
+      <div class="card-head head-wrap">
+        <div class="row wrap">
+          <h2>链路质量监控</h2>
+          <span id="monitor-meta" class="badge muted">2 小时趋势 · 每 60s</span>
+        </div>
+        <div class="row wrap">
+          <button id="probe-btn" class="btn small-btn" type="button">立即测延迟</button>
+          <button id="edit-targets-btn" class="btn small-btn" type="button" aria-expanded="false">编辑目标</button>
+        </div>
+      </div>
+
+      <form id="targets-form" class="targets-form inset" hidden>
+        <div class="row between wrap">
+          <h3>自定义 TCP 探测目标（1–6 项，格式：host:port）</h3>
+          <button id="add-target-btn" class="btn ghost small-btn" type="button">+ 添加目标</button>
+        </div>
+        <div id="target-rows" class="target-rows"></div>
+        <p id="targets-error" class="hint red" hidden></p>
+        <div class="row wrap form-actions">
+          <button id="save-targets-btn" class="btn primary small-btn" type="submit">保存目标</button>
+          <button id="cancel-targets-btn" class="btn ghost small-btn" type="button">取消</button>
+        </div>
+      </form>
+
+      <div id="monitor-grid" class="monitor-grid">
+        <div class="empty">正在读取链路监控数据…</div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
