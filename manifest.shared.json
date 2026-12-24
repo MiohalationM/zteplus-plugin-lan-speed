@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "lan-speed",
+  "name": "内网测速与链路监控",
+  "version": "1.1.0",
+  "revision": 2,
+  "min_host_version": "2.1.0",
+  "description": "免命令行在手机/电脑浏览器一键测内网 Wi-Fi 上下行速率、延迟抖动，并持续监测路由器链路质量。",
+  "author": "ZTEPlus Official",
+  "arch": "arm64",
+  "kind": "service",
+  "entry": "bin/run.sh",
+  "restart": "on_failure",
+  "memory_mb": 32,
+  "cpu_affinity": "non_cpu0",
+  "host_api": [
+    "notify",
+    "summary:write"
+  ],
+  "requires_pkg": {
+    "id": "zteplus-box",
+    "min_version": "2.1.0",
+    "repo": "MiohalationM/zteplus-plugin-box"
+  },
+  "web_ui": {
+    "port": 9110,
+    "path": "/",
+    "mount": "menu",
+    "title": "内网测速"
+  },
+  "actions": [
+    {
+      "id": "probe",
+      "label": "立即测延迟",
+      "command": "scripts/probe.sh",
+      "timeout_s": 15
+    }
+  ],
+  "mcp": {
+    "expose_status": true
+  }
+}

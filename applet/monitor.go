@@ -1,4 +1,4 @@
-package main
+package applet
 
 import (
 	"context"
@@ -102,6 +102,7 @@ type Monitor struct {
 	updatedAt time.Time
 
 	probeMu sync.Mutex
+	onProbe func()
 	wg      sync.WaitGroup
 	bgCtx   context.Context
 	cancel  context.CancelFunc
@@ -374,8 +375,12 @@ func (m *Monitor) probeNow(parent context.Context) (MonitorSnapshot, bool) {
 		}
 	}
 	m.updatedAt = ts
+	cb := m.onProbe
 	m.mu.Unlock()
 
+	if cb != nil {
+		cb()
+	}
 	m.logger.Printf("链路探测完成: 在线 %d/%d (%s)", okCount, len(cfgs), strings.Join(parts, " "))
 	return m.snapshot(), true
 }

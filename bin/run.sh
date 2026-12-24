@@ -6,14 +6,32 @@ if [ "${SCRIPT_DIR}" = "$0" ]; then SCRIPT_DIR="."; fi
 PKG_DIR="${RPKG_PKG_DIR:-$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)}"
 DATA_DIR="${RPKG_DATA_DIR:-.}"
 RUN_DIR="${RPKG_RUNTIME_DIR:-/tmp/lan-speed}"
+LISTEN_ADDR="127.0.0.1:${RPKG_ADMIN_PORT:-9110}"
 SRC="${PKG_DIR}/bin/lan-speed.xz"
 DST="${RUN_DIR}/lan-speed"
 STAMP="${RUN_DIR}/lan-speed.stamp"
 
 mkdir -p "$DATA_DIR" "$RUN_DIR"
 
+# 1. Prefer RPKG v1.1 requires_pkg runtime binary (zteplus-box).
+if [ -n "${RPKG_DEP_BIN:-}" ] && [ -x "$RPKG_DEP_BIN" ] && "$RPKG_DEP_BIN" --has lan-speed >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-20MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_DEP_BIN" lan-speed --listen "$LISTEN_ADDR" --data-dir "$DATA_DIR"
+fi
+# 2. Prefer compact host binary with built-in pure-stdlib applets.
+if [ -n "${RPKG_BUILTIN_BOX:-}" ] && [ -x "$RPKG_BUILTIN_BOX" ] && "$RPKG_BUILTIN_BOX" --applet --has lan-speed >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-20MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_BUILTIN_BOX" --applet lan-speed --listen "$LISTEN_ADDR" --data-dir "$DATA_DIR"
+fi
+# 3. Prefer host-provided shared multi-call binary.
+if [ -n "${RPKG_SHARED_BOX:-}" ] && [ -x "$RPKG_SHARED_BOX" ] && "$RPKG_SHARED_BOX" --has lan-speed >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-20MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_SHARED_BOX" lan-speed --listen "$LISTEN_ADDR" --data-dir "$DATA_DIR"
+fi
+
+# 4. Standalone fallback: decompress bin/lan-speed.xz into tmpfs.
 if [ ! -f "$SRC" ]; then
-  echo "lan-speed: missing payload ${SRC}" >&2
+  echo "lan-speed: missing payload ${SRC} (thin-shell package requires zteplus-box runtime or ZTEPlus v2.1+ built-in runtime)" >&2
   exit 1
 fi
 
@@ -57,4 +75,4 @@ if [ -z "$WANT_STAMP" ] || [ ! -x "$DST" ] || [ ! -s "$DST" ] || [ "$CUR_STAMP" 
   mv -f "${STAMP}.tmp.$$" "$STAMP"
 fi
 
-exec "$DST" --listen 127.0.0.1:9110 --data-dir "$DATA_DIR"
+exec "$DST" --listen "$LISTEN_ADDR" --data-dir "$DATA_DIR"

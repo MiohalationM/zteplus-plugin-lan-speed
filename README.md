@@ -22,12 +22,21 @@
 
 ## 打包与离线校验
 
-```bash
-# 运行离线 Go 单测、可复现双构建以及 Go/Python 双端签名校验
-bash plugins/lan-speed/verify.sh
+提供两种变体包（共享同一 `id` 与 `version`/`revision`）：
 
-# 仅打包到指定路径（可选环境变量 RPKG_KEY / RPKG_PUB 启用 Ed25519 签名）
-bash plugins/lan-speed/pack.sh /tmp/lan-speed-1.0.0-arm64.rpkg
+- **独立版 `lan-speed-1.1.0-arm64.rpkg`**：内含 `bin/lan-speed.xz`，兼容 ZTEPlus `v2.0.x` 与 `v2.1+`；若宿主已安装 `zteplus-box` 运行时（或使用精简内置宿主），启动脚本会自动优先复用共享代码页降低内存占用。
+- **精简壳版 `lan-speed-1.1.0-arm64-shared.rpkg`**：仅数 KiB、不含二进制载荷，要求 ZTEPlus `v2.1.0+` 并依赖 `zteplus-box`（`MiohalationM/zteplus-plugin-box >= 2.1.0`）。
+
+```bash
+# 运行离线 Go 单测、薄壳保护测试、双构建逐字节一致以及 Go/Python 双端签名校验
+ZTEPLUS_ROOT=/path/to/zteplus bash verify.sh
+
+# 仅打包独立版（可选 RPKG_KEY / RPKG_PUB 启用 Ed25519 签名）
+ZTEPLUS_ROOT=/path/to/zteplus bash pack.sh /tmp/lan-speed-1.1.0-arm64.rpkg
+
+# 仅打包精简壳版，或同时构建双变体
+ZTEPLUS_ROOT=/path/to/zteplus bash pack.sh --shared /tmp/lan-speed-1.1.0-arm64-shared.rpkg
+ZTEPLUS_ROOT=/path/to/zteplus bash pack.sh --all /tmp/out
 ```
 
 ## 接口说明
@@ -45,6 +54,7 @@ bash plugins/lan-speed/pack.sh /tmp/lan-speed-1.0.0-arm64.rpkg
 
 ## 目录与持久化
 
-- `bin/run.sh`：首次启动或包更新时将 `bin/lan-speed.xz` 解压至 `${RPKG_RUNTIME_DIR}`（`tmpfs`），随后 `exec` 启动服务监听 `127.0.0.1:9110`。
-- `scripts/probe.sh`：插件快捷操作「立即测延迟」脚本。
+- `applet/`：导出 `func Main()` 的纯标准库多合一（`zteplus-box` / `zteplus-compact`）applet 包；`cmd/lan-speed/main.go` 为薄入口。
+- `bin/run.sh`：按 `RPKG_DEP_BIN` → `RPKG_BUILTIN_BOX` → `RPKG_SHARED_BOX` → `bin/lan-speed.xz` 顺序启动，监听 `127.0.0.1:${RPKG_ADMIN_PORT:-9110}`；检测到 `RPKG_HOST_API` / `RPKG_HOST_TOKEN` 时自动通过 `POST /v1/summary` 非阻塞上报摘要（旧版宿主自动跳过）。
+- `scripts/probe.sh`：插件快捷操作「立即测延迟」脚本（支持共享运行时与动态 `RPKG_ADMIN_PORT`）。
 - `${RPKG_DATA_DIR}/targets.json`：仅在用户保存自定义监控目标时以 `0600` 原子写入，默认使用内置目标且零写入。

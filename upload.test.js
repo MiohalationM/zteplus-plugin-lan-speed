@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const { setImmediate: flush } = require('node:timers/promises');
 
-const app = fs.readFileSync(__dirname + '/cmd/lan-speed/web/app.js', 'utf8');
+const app = fs.readFileSync(__dirname + '/applet/web/app.js', 'utf8');
 
 // Drive the actual button handler and both phase timers without a browser or network.
 async function measure(statuses) {
