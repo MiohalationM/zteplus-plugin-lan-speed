@@ -133,9 +133,9 @@ func newMonitor(dataDir string, logger *log.Logger, opts monitorOptions) (*Monit
 		opts.freeSpaceFn = fsFreeBytes
 	}
 	if opts.dialFn == nil {
+		timeout := opts.timeout
 		opts.dialFn = func(ctx context.Context, addr string) error {
-			d := net.Dialer{Timeout: opts.timeout}
-			conn, err := d.DialContext(ctx, "tcp", addr)
+			conn, err := dialTCPWithLoopbackDNSFallback(ctx, addr, timeout, nil, loopbackDNSAddr())
 			if err != nil {
 				return err
 			}
