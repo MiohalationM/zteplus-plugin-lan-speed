@@ -128,7 +128,7 @@ func TestDialTCPWithLoopbackDNSFallback(t *testing.T) {
 	})
 
 	// Primary success skips DNS fallback.
-	c, err := dialTCPWithLoopbackDNSFallback(context.Background(), ln.Addr().String(), time.Second, nil, dnsAddr)
+	c, err := dialTCPWithLoopbackDNSFallback(context.Background(), "tcp", ln.Addr().String(), time.Second, nil, dnsAddr)
 	if err != nil {
 		t.Fatalf("primary dial failed: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestDialTCPWithLoopbackDNSFallback(t *testing.T) {
 	// Literal IPs and localhost skip fallback.
 	for _, skipAddr := range []string{"127.0.0.1:" + port, "[::1]:" + port, "localhost:" + port} {
 		before := queries.Load()
-		_, err := dialTCPWithLoopbackDNSFallback(context.Background(), skipAddr, time.Second, func(context.Context, string, string) (net.Conn, error) {
+		_, err := dialTCPWithLoopbackDNSFallback(context.Background(), "tcp", skipAddr, time.Second, func(context.Context, string, string) (net.Conn, error) {
 			return nil, errors.New("refused")
 		}, dnsAddr)
 		if err == nil || queries.Load() != before {
@@ -150,7 +150,7 @@ func TestDialTCPWithLoopbackDNSFallback(t *testing.T) {
 
 	// Hostname primary failure falls back to loopback DNS and reaches the listener.
 	before := queries.Load()
-	conn, err := dialTCPWithLoopbackDNSFallback(context.Background(), "probe.example:"+port, 2*time.Second, func(context.Context, string, string) (net.Conn, error) {
+	conn, err := dialTCPWithLoopbackDNSFallback(context.Background(), "tcp4", "probe.example:"+port, 2*time.Second, func(context.Context, string, string) (net.Conn, error) {
 		return nil, errors.New("lookup probe.example on [::1]:53: connection refused")
 	}, dnsAddr)
 	if err != nil {
@@ -159,5 +159,34 @@ func TestDialTCPWithLoopbackDNSFallback(t *testing.T) {
 	_ = conn.Close()
 	if queries.Load() <= before {
 		t.Fatalf("expected mock DNS to be queried on fallback")
+	}
+
+	// Silently hanging primary lookup is bounded to min(remaining/2, 1s) so fallback succeeds within probe deadline.
+	hangCtx, hangCancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer hangCancel()
+	before = queries.Load()
+	start := time.Now()
+	conn, err = dialTCPWithLoopbackDNSFallback(hangCtx, "tcp4", "probe.example:"+port, 2*time.Second, func(pctx context.Context, _ string, _ string) (net.Conn, error) {
+		<-pctx.Done()
+		return nil, pctx.Err()
+	}, dnsAddr)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("expected fallback to succeed after hanging primary lookup: %v (elapsed=%v)", err, elapsed)
+	}
+	_ = conn.Close()
+	if queries.Load() <= before {
+		t.Fatalf("expected mock DNS query after primary timeout")
+	}
+	if elapsed >= 380*time.Millisecond {
+		t.Fatalf("expected bounded primary lookup leaving headroom, elapsed=%v", elapsed)
+	}
+
+	// Incompatible IP family (tcp6 against IPv4-only answer) fails cleanly.
+	_, err = dialTCPWithLoopbackDNSFallback(context.Background(), "tcp6", "probe.example:"+port, time.Second, func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("resolver down")
+	}, dnsAddr)
+	if err == nil {
+		t.Fatal("expected tcp6 to reject IPv4-only loopback DNS answer")
 	}
 }

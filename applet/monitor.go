@@ -135,7 +135,7 @@ func newMonitor(dataDir string, logger *log.Logger, opts monitorOptions) (*Monit
 	if opts.dialFn == nil {
 		timeout := opts.timeout
 		opts.dialFn = func(ctx context.Context, addr string) error {
-			conn, err := dialTCPWithLoopbackDNSFallback(ctx, addr, timeout, nil, loopbackDNSAddr())
+			conn, err := dialTCPWithLoopbackDNSFallback(ctx, "tcp", addr, timeout, nil, loopbackDNSAddr())
 			if err != nil {
 				return err
 			}
